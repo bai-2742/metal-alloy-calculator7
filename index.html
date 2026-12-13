@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Compositional Control in Melting and Casting</title>
+<style>
+:root{--bg:#f3f6fb;--card:#fff;--ink:#172033;--muted:#64748b;--line:#dbe3ef;--blue:#1d4ed8;--blue2:#2563eb;--green:#087443;--red:#b42318}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+header{background:linear-gradient(120deg,#102a56,#1d4ed8);color:white;padding:30px 20px}
+header .wrap,main{max-width:1100px;margin:auto}h1{font-size:clamp(24px,4vw,34px);margin:0 0 7px}header p{margin:0;color:#dbeafe}
+main{padding:24px 16px 50px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:15px;padding:20px;box-shadow:0 5px 18px #0f172a0a;margin-bottom:18px}
+h2{font-size:19px;margin:0 0 14px}h3{font-size:16px;margin:18px 0 8px}
+label{display:block;font-weight:650;margin:12px 0 5px}input,select,textarea{width:100%;border:1px solid #cbd5e1;border-radius:9px;padding:11px 12px;font:inherit;background:#fff;color:var(--ink)}
+input:focus,select:focus,textarea:focus{outline:3px solid #bfdbfe;border-color:var(--blue)}
+small,.hint{color:var(--muted);font-size:13px}.hint{margin-top:5px}
+.radio-line{display:flex;gap:18px;flex-wrap:wrap;margin:8px 0}.radio-line label{font-weight:500;display:flex;align-items:center;gap:7px;margin:0}.radio-line input{width:auto}
+button{border:0;border-radius:10px;padding:12px 17px;font:inherit;font-weight:700;cursor:pointer}
+.primary{background:var(--blue);color:white}.primary:hover{background:#1e40af}.secondary{background:#e8eef9;color:#1e3a8a}.danger{background:#fee4e2;color:#912018;padding:7px 10px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+textarea{min-height:82px;resize:vertical;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.master-row{display:grid;grid-template-columns:1fr 2fr auto;gap:9px;align-items:center;margin:9px 0}
+.master-row input{min-width:0}.check{display:flex;align-items:center;gap:9px;margin-top:15px}.check input{width:auto}
+#result{display:none}.error{background:#fff1f0;border:1px solid #fecdca;color:var(--red);padding:12px;border-radius:10px;margin:14px 0}
+.success{background:#ecfdf3;border:1px solid #abefc6;color:#05603a;padding:12px;border-radius:10px;margin:14px 0}
+.table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;margin:9px 0 18px;min-width:480px}th,td{padding:10px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}th{background:#f8fafc;color:#475569;font-size:13px}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.kpi{background:#f8fafc;border:1px solid var(--line);border-radius:11px;padding:13px}.kpi b{display:block;font-size:19px}.kpi span{color:var(--muted);font-size:12px}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:15px}
+@media(max-width:720px){.grid{grid-template-columns:1fr}.master-row{grid-template-columns:1fr}.kpis{grid-template-columns:1fr}}
+@media print{body{background:white}.no-print,header{display:none!important}main{padding:0}.card{box-shadow:none;break-inside:avoid}#result{display:block!important}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<h1>Compositional Control in Melting and Casting</h1>
+<p>Material balance calculator · Master-alloy selection · Offline single-file web app</p>
+</div></header>
+<main>
+<div class="grid">
+<section class="card">
+<h2>1. Base metal and batch</h2>
+<label for="base">Base metal symbol</label>
+<input id="base" value="Al" placeholder="e.g. Al, Cu, Fe">
+<div class="hint">The base metal is calculated as the balance of the composition.</div>
+<label for="purity">Base-metal purity (wt.%)</label>
+<input id="purity" type="number" min="0.000001" max="100" step="any" value="99.9">
+<label>Calculation basis</label>
+<div class="radio-line">
+<label><input type="radio" name="mode" value="melt" checked> Melt charge weight</label>
+<label><input type="radio" name="mode" value="casting"> Required casting weight</label>
+</div>
+<div id="meltBox"><label for="batch">Total melt charge (g)</label><input id="batch" type="number" min="0.000001" step="any" value="1000"></div>
+<div id="castingBox" hidden>
+<label for="casting">Required casting weight (g)</label><input id="casting" type="number" min="0.000001" step="any" value="900">
+<label for="yield">Casting yield (%)</label><input id="yield" type="number" min="0.000001" max="100" step="any" value="90">
+</div>
+</section>
+<section class="card">
+<h2>2. Required final composition</h2>
+<label for="composition">Alloying elements (wt.%)</label>
+<textarea id="composition" placeholder="Si=7, Mg=0.4, Sr=0.03">Si=7, Mg=0.4, Sr=0.03</textarea>
+<div class="hint">Do not enter the base metal. Example: Si=7, Mg=0.4, Sr=0.03. Separate entries with commas.</div>
+<div class="check"><input type="checkbox" id="suggestions" checked><label for="suggestions" style="margin:0">Show built-in master-alloy suggestions</label></div>
+<div id="suggestionBox" class="hint"></div>
+</section>
+</div>
+<section class="card">
+<h2>3. Master alloys available for addition</h2>
+<p class="hint">Enter each master alloy's complete composition. Each line must total exactly 100 wt.%. Example: Al-50Si with Al=50, Si=50.</p>
+<div id="masterRows"></div>
+<div class="actions no-print"><button class="secondary" type="button" id="addMaster">+ Add master alloy</button><button class="secondary" type="button" id="loadExamples">Load example alloys</button></div>
+</section>
+<div class="actions no-print">
+<button class="primary" id="calculate" type="button">Calculate material balance</button>
+<button class="secondary" id="reset" type="button">Reset form</button>
+</div>
+<div id="message" aria-live="polite"></div>
+<section class="card" id="result">
+<div class="actions no-print" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">Material balance result</h2><div><button class="secondary" id="csv">Export CSV</button> <button class="secondary" onclick="window.print()">Print / Save PDF</button></div></div>
+<div id="resultContent"></div>
+</section>
+<footer>Calculations reproduce the supplied Python program's material-balance method. Master-alloy suggestions are examples; verify actual supplier certificates.</footer>
+</main>
+<script>
+"use strict";
+const MASTER_ALLOY_LIBRARY = {
+ "Al-50Si":{Al:50,Si:50},"Al-75Mg25":{Al:75,Mg:25},"Al-90Sr10":{Al:90,Sr:10},
+ "Al-95Ti5":{Al:95,Ti:5},"Al-90Cu10":{Al:90,Cu:10},"Cu-50Zn":{Cu:50,Zn:50},
+ "Cu-90Sn10":{Cu:90,Sn:10}
+};
+const TOL=1e-8;
+const $=id=>document.getElementById(id);
+let lastResult=null;
+function addMaster(name="",comp=""){
+ const row=document.createElement("div");row.className="master-row";
+ row.innerHTML='<input class="ma-name" aria-label="Master alloy name" placeholder="Name, e.g. Al-50Si"><input class="ma-comp" aria-label="Master alloy composition" placeholder="Al=50, Si=50"><button class="danger no-print" type="button">Remove</button>';
+ row.querySelector(".ma-name").value=name;row.querySelector(".ma-comp").value=comp;
+ row.querySelector("button").addEventListener("click",()=>row.remove());$("masterRows").appendChild(row);
+}
+function loadExamples(){ $("masterRows").innerHTML="";Object.entries(MASTER_ALLOY_LIBRARY).forEach(([n,c])=>addMaster(n,Object.entries(c).map(([e,v])=>`${e}=${v}`).join(", "))); }
+function parseComposition(text){
+ const result={};
+ for(const raw of text.split(",")){const item=raw.trim();if(!item)continue;
+  if(!item.includes("="))throw Error("Use Element=percentage, for example Si=7.");
+  const [element,...rest]=item.split("="),el=element.trim(),p=Number(rest.join("=").trim());
+  if(!el)throw Error("An element name cannot be blank.");
+  if(!Number.isFinite(p)||!(p>0&&p<100))throw Error("Each alloying-element percentage must be above 0 and below 100.");
+  if(Object.hasOwn(result,el))throw Error("Element entered more than once: "+el);
+  result[el]=p;
+ }
+ if(!Object.keys(result).length)throw Error("Enter at least one alloying element.");
+ if(Object.values(result).reduce((a,b)=>a+b,0)>=100)throw Error("The total alloying-element percentage must be below 100%.");
+ return result;
+}
+function parseMaster(name,line){
+ if(!line.includes(":") && !name)throw Error("Master alloy name and composition are required.");
+ let alloyName=name.trim(),values=line.trim();
+ if(values.includes(":")){const k=values.indexOf(":");alloyName=values.slice(0,k).trim();values=values.slice(k+1);}
+ const composition={};
+ for(const raw of values.split(",")){const item=raw.trim();if(!item)continue;if(!item.includes("="))throw Error("Use Element=percentage in each master-alloy composition.");
+  const [e,...v]=item.split("="),el=e.trim(),p=Number(v.join("=").trim());
+  if(!el||!Number.isFinite(p)||p<0||p>100)throw Error("Invalid element or percentage in master alloy.");
+  if(Object.hasOwn(composition,el))throw Error("Duplicate element in master alloy: "+el);composition[el]=p;
+ }
+ if(!alloyName||!Object.keys(composition).length)throw Error("Master alloy name and composition are required.");
+ const total=Object.values(composition).reduce((a,b)=>a+b,0);
+ if(Math.abs(total-100)>1e-6)throw Error(`Master alloy "${alloyName}" must total exactly 100%. Current total: ${total}%.`);
+ return [alloyName,composition];
+}
+function solveLinearSystem(matrix,rhs){
+ const n=rhs.length,a=matrix.map((r,i)=>r.map(Number).concat(Number(rhs[i])));
+ for(let col=0;col<n;col++){
+  let pivot=col;for(let row=col+1;row<n;row++)if(Math.abs(a[row][col])>Math.abs(a[pivot][col]))pivot=row;
+  if(Math.abs(a[pivot][col])<TOL)return null;
+  [a[col],a[pivot]]=[a[pivot],a[col]];
+  const divisor=a[col][col];for(let j=col;j<=n;j++)a[col][j]/=divisor;
+  for(let row=0;row<n;row++){if(row===col)continue;const factor=a[row][col];for(let j=col;j<=n;j++)a[row][j]-=factor*a[col][j];}
+ }
+ return a.map(r=>r[n]);
+}
+function combinations(arr,k,start=0,prefix=[],out=[]){
+ if(prefix.length===k){out.push(prefix.slice());return out;}
+ for(let i=start;i<=arr.length-(k-prefix.length);i++){prefix.push(arr[i]);combinations(arr,k,i+1,prefix,out);prefix.pop();}
+ return out;
+}
+function calculateBalance(base,purity,target,selected,batch){
+ const elements=Object.keys(target),n=elements.length+1;
+ if(selected.length<elements.length)throw Error(`Not enough master alloys. For ${elements.length} alloying elements, select at least ${elements.length} suitable master alloys.`);
+ let best=null;
+ for(const chosen of combinations(selected,elements.length)){
+  const materials=[["Base "+base,{[base]:purity}],...chosen];
+  const matrix=[[...Array(n)].map(()=>1)],rhs=[batch];
+  for(const e of elements){matrix.push(materials.map(([,c])=>(c[e]||0)/100));rhs.push(batch*target[e]/100);}
+  const masses=solveLinearSystem(matrix,rhs);
+  if(!masses||masses.some(x=>x< -1e-6))continue;
+  const clean=masses.map(x=>Math.max(0,x));
+  if(matrix.some((r,i)=>Math.abs(r.reduce((s,v,j)=>s+v*clean[j],0)-rhs[i])>1e-5))continue;
+  const total=clean.slice(1).reduce((a,b)=>a+b,0);
+  if(!best||total<best.total)best={total,materials,masses:clean};
+ }
+ if(!best)throw Error("No feasible material balance was found. Check that selected master alloys contain the required elements in suitable amounts.");
+ const {materials,masses}=best,totalMaster=masses.slice(1).reduce((a,b)=>a+b,0),baseCharge=masses[0];
+ const impurityMass=baseCharge*(100-purity)/100,baseElementMass=baseCharge*purity/100,elementMasses={};
+ for(const e of elements)elementMasses[e]=materials.reduce((s,m,i)=>s+masses[i]*(m[1][e]||0)/100,0);
+ const masterBase=materials.slice(1).reduce((s,m,i)=>s+masses[i+1]*(m[1][base]||0)/100,0);
+ const actual={};for(const e of elements)actual[e]=elementMasses[e]/batch*100;
+ actual[base]=(baseElementMass+masterBase)/batch*100;actual["Unspecified impurities"]=impurityMass/batch*100;
+ return {materials,masses,elementMasses,actual,impurityMass,totalMaster,batch};
+}
+function suggestions(base,target){
+ const needed=Object.keys(target),found=[];
+ for(const [name,c] of Object.entries(MASTER_ALLOY_LIBRARY))if(c[base]!==undefined&&needed.some(e=>(c[e]||0)>0)){
+  const covers=needed.filter(e=>(c[e]||0)>0);found.push(`<div><b>${esc(name)}</b> — ${Object.entries(c).map(([e,v])=>`${esc(e)}=${v}%`).join(", ")} <span class="hint">| covers: ${covers.map(esc).join(", ")}</span></div>`);
+ }
+ $("suggestionBox").innerHTML=found.length?found.join(""):"No matching alloys found in the built-in suggestion library.";
+}
+function esc(v){return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function fmt(v,d=4){return Number(v).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});}
+function showResult(r,weightNote,target,purity){
+ let html=`<p><b>${esc(weightNote)}</b></p><div class="kpis"><div class="kpi"><span>Calculated melt charge</span><b>${fmt(r.batch,4)} g</b></div><div class="kpi"><span>Total master-alloy addition</span><b>${fmt(r.totalMaster,4)} g</b></div><div class="kpi"><span>Base-metal purity</span><b>${fmt(purity,5)}%</b></div></div>`;
+ html+='<h3>Charge materials to weigh</h3><div class="table-wrap"><table><thead><tr><th>Material</th><th>Mass (g)</th><th>Mass (kg)</th></tr></thead><tbody>';
+ r.materials.forEach((m,i)=>html+=`<tr><td>${esc(m[0])}</td><td>${fmt(r.masses[i],4)}</td><td>${fmt(r.masses[i]/1000,6)}</td></tr>`);
+ html+=`<tr><th>TOTAL CHARGE</th><th>${fmt(r.masses.reduce((a,b)=>a+b,0),4)}</th><th>${fmt(r.masses.reduce((a,b)=>a+b,0)/1000,6)}</th></tr></tbody></table></div>`;
+ html+='<h3>Required alloying-element masses</h3><div class="table-wrap"><table><thead><tr><th>Element</th><th>Target (wt.%)</th><th>Calculated mass (g)</th></tr></thead><tbody>';
+ Object.keys(target).forEach(e=>html+=`<tr><td>${esc(e)}</td><td>${fmt(target[e],5)}%</td><td>${fmt(r.elementMasses[e],4)}</td></tr>`);
+ html+='</tbody></table></div><h3>Final composition (including base-metal purity effect)</h3><div class="table-wrap"><table><thead><tr><th>Component</th><th>Final composition (wt.%)</th></tr></thead><tbody>';
+ Object.entries(r.actual).forEach(([e,v])=>html+=`<tr><td>${esc(e)}</td><td>${fmt(v,6)}%</td></tr>`);
+ html+=`</tbody></table></div><p>Unspecified impurities contributed by base metal: <b>${fmt(r.impurityMass,4)} g</b></p><p class="hint">Impurities are not assigned an invented chemical identity. Alloying-element targets are met by the material balance.</p>`;
+ $("resultContent").innerHTML=html;$("result").style.display="block";lastResult={r,weightNote,target};
+}
+function calculate(){
+ $("message").innerHTML="";$("result").style.display="none";
+ try{
+  const base=$("base").value.trim(),purity=Number($("purity").value);
+  if(!base)throw Error("Base metal is required.");
+  if(!Number.isFinite(purity)||purity<0.000001||purity>100)throw Error("Base-metal purity must be between 0.000001 and 100%.");
+  const target=parseComposition($("composition").value);
+  let batch,weightNote;
+  const mode=document.querySelector('input[name="mode"]:checked').value;
+  if(mode==="melt"){batch=Number($("batch").value);if(!(batch>0&&Number.isFinite(batch)))throw Error("Enter a valid melt charge weight in grams.");weightNote="Melt charge weight";}
+  else{const casting=Number($("casting").value),yieldPct=Number($("yield").value);if(!(casting>0&&Number.isFinite(casting)))throw Error("Enter a valid required casting weight.");if(!(yieldPct>0&&yieldPct<=100))throw Error("Casting yield must be above 0 and no more than 100%.");batch=casting/(yieldPct/100);weightNote=`Casting target ${fmt(casting,3)} g at ${fmt(yieldPct,3)}% yield`;}
+  const selected=[];document.querySelectorAll(".master-row").forEach((row,i)=>{const name=row.querySelector(".ma-name").value.trim(),comp=row.querySelector(".ma-comp").value.trim();if(name||comp)selected.push(parseMaster(name,comp));});
+  if(!selected.length)throw Error("At least one master alloy is required.");
+  if($("suggestions").checked)suggestions(base,target);
+  const result=calculateBalance(base,purity,target,selected,batch);
+  showResult(result,weightNote,target,purity);
+  $("message").innerHTML='<div class="success">Calculation completed successfully.</div>';
+ }catch(e){$("message").innerHTML=`<div class="error"><b>Input / calculation error:</b> ${esc(e.message)}</div>`;}
+}
+function resetForm(){
+ $("base").value="Al";$("purity").value="99.9";$("batch").value="1000";$("casting").value="900";$("yield").value="90";$("composition").value="Si=7, Mg=0.4, Sr=0.03";document.querySelector('input[name="mode"][value="melt"]').checked=true;syncMode();$("suggestions").checked=true;$("suggestionBox").innerHTML="";$("masterRows").innerHTML="";addMaster("Al-50Si","Al=50, Si=50");addMaster("Al-75Mg25","Al=75, Mg=25");addMaster("Al-90Sr10","Al=90, Sr=10");$("message").innerHTML="";$("result").style.display="none";lastResult=null;
+}
+function syncMode(){const casting=document.querySelector('input[name="mode"]:checked').value==="casting";$("meltBox").hidden=casting;$("castingBox").hidden=!casting;}
+document.querySelectorAll('input[name="mode"]').forEach(x=>x.addEventListener("change",syncMode));
+$("addMaster").addEventListener("click",()=>addMaster());
+$("loadExamples").addEventListener("click",loadExamples);
+$("calculate").addEventListener("click",calculate);$("reset").addEventListener("click",resetForm);
+$("suggestions").addEventListener("change",()=>{if(!$("suggestions").checked)$("suggestionBox").innerHTML="";});
+$("csv").addEventListener("click",()=>{
+ if(!lastResult)return;const {r,target}=lastResult,rows=[["Section","Item","Value","Unit"]];
+ r.materials.forEach((m,i)=>rows.push(["Charge material",m[0],r.masses[i],"g"]));
+ rows.push(["Charge material","TOTAL CHARGE",r.masses.reduce((a,b)=>a+b,0),"g"]);
+ Object.keys(target).forEach(e=>rows.push(["Required alloying element",e,r.elementMasses[e],"g"]));
+ Object.entries(r.actual).forEach(([e,v])=>rows.push(["Final composition",e,v,"wt.%"]));
+ rows.push(["Impurity","Unspecified impurities",r.impurityMass,"g"]);
+ const csv=rows.map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\r\n");
+ const blob=new Blob([csv],{type:"text/csv;charset=utf-8;"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="material_balance_result.csv";a.click();URL.revokeObjectURL(url);
+});
+addMaster("Al-50Si","Al=50, Si=50");addMaster("Al-75Mg25","Al=75, Mg=25");addMaster("Al-90Sr10","Al=90, Sr=10");
+</script>
+</body>
+</html>
